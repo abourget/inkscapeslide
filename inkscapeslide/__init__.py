@@ -158,7 +158,8 @@ layer name. The opacity must be between 0 and 1. Example:
         # Use the correct extension if using images
         if options.imageexport:
             pdfslide = os.path.abspath(os.path.join(os.curdir,
-                    ".inkscapeslide_%s.p%05d.png" % (FILENAME, i)))
+                    os.path.dirname(FILENAME),
+                    ".inkscapeslide_%s.p%05d.png" % (os.path.basename(FILENAME), i)))
 
         # Write the XML to file, "wireframes.p1.svg"
         f = open(svgslide, 'w')
@@ -167,12 +168,12 @@ layer name. The opacity must be between 0 and 1. Example:
 
         # Determine whether to export pdf's or images (e.g. inkscape -A versus
         # inkscape -e)
-        cmd = "inkscape -A %s %s" % (pdfslide, svgslide)
+        cmd = ["inkscape", "-A", pdfslide, svgslide]
         if options.imageexport:
-            cmd = "inkscape -d 180 -e %s %s" % (pdfslide, svgslide)
+            cmd = ["inkscape", "-d", "180", "-e", pdfslide, svgslide]
 
         # Using subprocess to hide stdout
-        subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE).communicate()
+        subprocess.Popen(cmd, stdout=subprocess.PIPE).communicate()
         os.unlink(svgslide)
         pdfslides.append(pdfslide)
 
@@ -180,17 +181,14 @@ layer name. The opacity must be between 0 and 1. Example:
 
     joinedpdf = False
     outputFilename = "%s.pdf" % FILENAME.split(".svg")[0]
-    outputDir = os.path.dirname(outputFilename)
     print "Output file %s" % outputFilename
 
     if options.imageexport:
         # Use ImageMagick to combine the PNG files into a PDF
         if not os.system('which convert > /dev/null'):
             print "Using 'convert' to join PNG's"
-            pngPath = os.path.join(outputDir, ".inkscapeslide_*.png")
             proc = subprocess.Popen(
-                    "convert %s -resample 180 %s" % (pngPath, outputFilename),
-                    shell=True,
+                    ["convert"] + pdfslides + ["-resample", "180", outputFilename],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE)
             # See if the command succeeded
@@ -231,17 +229,15 @@ layer name. The opacity must be between 0 and 1. Example:
         elif not os.system('which pdfjoin > /dev/null'):
             # In the end, run: pdfjoin wireframes.p*.pdf -o Wireframes.pdf
             print "Using 'pdfsam' to join PDFs"
-            os.system("pdfjoin --outfile %s.pdf %s" %
-                    (FILENAME.split(".svg")[0], " ".join(pdfslides)))
-            joinedpdf = True
+            joinedpdf = subprocess.call(
+                    ["pdfjoin", "--outfile", outputFilename] + pdfslides) == 0
 
         # Verify pdftk exists in PATH
         elif not os.system('which pdftk > /dev/null'):
             # run: pdftk in1.pdf in2.pdf cat output Wireframes.pdf
             print "Using 'pdftk' to join PDFs"
-            os.system("pdftk %s cat output %s.pdf" % (" ".join(pdfslides),
-                    FILENAME.split(".svg")[0]))
-            joinedpdf = True
+            joinedpdf = subprocess.call(
+                    ["pdftk"] + pdfslides + ["cat", "output", outputFilename]) == 0
         else:
             print "Please install pdfjam, pdftk or install the 'pyPdf'" \
                     "python package, to join PDFs."
